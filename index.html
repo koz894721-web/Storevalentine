@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valentine Store - Secure</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --pink: #ff4d6d; --bg: #fff0f3; --dark-pink: #c9184a; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+        .container { background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 100%; max-width: 420px; text-align: center; border: 1px solid #ffccd5; position: relative; }
+        .hidden { display: none !important; }
+        
+        /* Inputs */
+        input, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; }
+        button { background: var(--pink); color: white; border: none; padding: 15px; border-radius: 30px; cursor: pointer; width: 100%; font-weight: bold; margin-top: 10px; font-size: 16px; }
+
+        .option { border: 2px solid #eee; padding: 15px; margin: 10px 0; border-radius: 15px; cursor: pointer; }
+        .qr-box { background: #f8f9fa; padding: 15px; border-radius: 15px; margin: 15px 0; border: 2px solid var(--pink); }
+        .proof-area { border: 2px dashed var(--pink); padding: 15px; border-radius: 12px; margin: 10px 0; background: #fff5f6; }
+
+        /* Admin Style */
+        #admin-panel { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #111; color: #00ff41; border-radius: 20px; padding: 25px; box-sizing: border-box; z-index: 1000; overflow-y: auto; text-align: left; font-family: monospace; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="admin-panel" class="hidden">
+        <button onclick="closeAdmin()" style="background:#333; width:auto; float:right;">X</button>
+        <h3>SALES LOGS</h3>
+        <div id="logs-list"></div>
+    </div>
+
+    <div id="shop-ui">
+        <h1 id="header" onclick="handleTaps()" style="color:var(--pink); user-select:none; cursor:pointer;">Valentine Store</h1>
+        
+        <div id="step-content">
+            </div>
+    </div>
+</div>
+
+<script>
+    const myUPI = "7629998818@fam";
+    const myName = "Imtiyachet Walling";
+    const masterPass = "200908";
+    
+    let taps = 0, tapTimer, tier = 20;
+
+    window.onload = () => {
+        const p = new URLSearchParams(window.location.search);
+        if (p.has('t')) renderRecipient(p);
+        else renderStep1();
+    };
+
+    // --- Admin Trigger (4 Taps + Password) ---
+    function handleTaps() {
+        taps++;
+        clearTimeout(tapTimer);
+        tapTimer = setTimeout(() => taps = 0, 1000);
+        if (taps === 4) {
+            if (prompt("Master Key:") === masterPass) {
+                document.getElementById('admin-panel').classList.remove('hidden');
+                loadLogs();
+            }
+        }
+    }
+    function closeAdmin() { document.getElementById('admin-panel').classList.add('hidden'); }
+    function loadLogs() {
+        const data = JSON.parse(localStorage.getItem('v_data') || '[]');
+        document.getElementById('logs-list').innerHTML = data.map(l => `<div style="border-bottom:1px solid #333; padding:5px; font-size:10px;">UTR: ${l.utr}<br>LINK: ${l.link}</div>`).reverse().join('');
+    }
+
+    // --- Step 1: Selection ---
+    function renderStep1() {
+        document.getElementById('step-content').innerHTML = `
+            <div class="option" onclick="goStep2(20)"><h3>₹20 Plan</h3></div>
+            <div class="option" onclick="goStep2(40)"><h3>₹40 Plan</h3></div>
+        `;
+    }
+
+    // --- Step 2: Message ---
+    function goStep2(t) {
+        tier = t;
+        document.getElementById('step-content').innerHTML = `
+            <textarea id="msg" placeholder="Your Valentine Message"></textarea>
+            <button onclick="goStep3()">Next: Payment</button>
+        `;
+    }
+
+    // --- Step 3: Payment & Verification ---
+    function goStep3() {
+        const msg = document.getElementById('msg').value;
+        if(!msg) return alert("Write a message!");
+
+        document.getElementById('step-content').innerHTML = `
+            <div class="qr-box">
+                <img id="qr" style="width:160px">
+                <p>To: <b>${myName}</b><br>Pay: <b>₹${tier}</b></p>
+            </div>
+            <input type="text" id="utr" placeholder="Enter 12-digit UTR" oninput="toggleGenerate()">
+            <div class="proof-area">
+                <p style="font-size:11px; margin-bottom:5px;">Upload Payment Screenshot</p>
+                <input type="file" id="file" accept="image/*" onchange="toggleGenerate()">
+            </div>
+            <button id="genBtn" class="hidden" onclick="finish('${btoa(encodeURIComponent(msg))}')">Generate & Unlock Link</button>
+        `;
+        
+        const upi = `upi://pay?pa=${myUPI}&pn=${encodeURIComponent(myName)}&am=${tier}&cu=INR`;
+        document.getElementById('qr').src = `https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(upi)}`;
+    }
+
+    // --- The Logic you asked for ---
+    function toggleGenerate() {
+        const utr = document.getElementById('utr').value;
+        const file = document.getElementById('file').files.length;
+        const btn = document.getElementById('genBtn');
+
+        // Only show if UTR is 10+ digits and file is picked
+        if(utr.length >= 10 && file > 0) {
+            btn.classList.remove('hidden');
+        } else {
+            btn.classList.add('hidden');
+        }
+    }
+
+    function finish(m) {
+        const utr = document.getElementById('utr').value;
+        const link = `${window.location.href.split('?')[0]}?t=${tier}&m=${m}`;
+        
+        // Log for Admin
+        const logs = JSON.parse(localStorage.getItem('v_data') || '[]');
+        logs.push({ utr, link });
+        localStorage.setItem('v_data', JSON.stringify(logs));
+
+        document.getElementById('step-content').innerHTML = `
+            <h2 style="color:green">Success! ✅</h2>
+            <div style="background:#eee; padding:10px; font-size:10px; border-radius:10px; word-break:break-all;">${link}</div>
+            <button onclick="navigator.clipboard.writeText('${link}'); alert('Copied!');">Copy Link</button>
+        `;
+    }
+
+    function renderRecipient(p) {
+        document.getElementById('header').style.display = 'none';
+        document.getElementById('step-content').innerHTML = `<h1>❤️</h1><p>${decodeURIComponent(atob(p.get('m')))}</p>`;
+    }
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valentine Store - Secure</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --pink: #ff4d6d; --bg: #fff0f3; --dark-pink: #c9184a; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+        .container { background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 100%; max-width: 420px; text-align: center; border: 1px solid #ffccd5; position: relative; }
+        .hidden { display: none !important; }
+        
+        /* Inputs */
+        input, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; }
+        button { background: var(--pink); color: white; border: none; padding: 15px; border-radius: 30px; cursor: pointer; width: 100%; font-weight: bold; margin-top: 10px; font-size: 16px; }
+
+        .option { border: 2px solid #eee; padding: 15px; margin: 10px 0; border-radius: 15px; cursor: pointer; }
+        .qr-box { background: #f8f9fa; padding: 15px; border-radius: 15px; margin: 15px 0; border: 2px solid var(--pink); }
+        .proof-area { border: 2px dashed var(--pink); padding: 15px; border-radius: 12px; margin: 10px 0; background: #fff5f6; }
+
+        /* Admin Style */
+        #admin-panel { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #111; color: #00ff41; border-radius: 20px; padding: 25px; box-sizing: border-box; z-index: 1000; overflow-y: auto; text-align: left; font-family: monospace; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="admin-panel" class="hidden">
+        <button onclick="closeAdmin()" style="background:#333; width:auto; float:right;">X</button>
+        <h3>SALES LOGS</h3>
+        <div id="logs-list"></div>
+    </div>
+
+    <div id="shop-ui">
+        <h1 id="header" onclick="handleTaps()" style="color:var(--pink); user-select:none; cursor:pointer;">Valentine Store</h1>
+        
+        <div id="step-content">
+            </div>
+    </div>
+</div>
+
+<script>
+    const myUPI = "7629998818@fam";
+    const myName = "Imtiyachet Walling";
+    const masterPass = "200908";
+    
+    let taps = 0, tapTimer, tier = 20;
+
+    window.onload = () => {
+        const p = new URLSearchParams(window.location.search);
+        if (p.has('t')) renderRecipient(p);
+        else renderStep1();
+    };
+
+    // --- Admin Trigger (4 Taps + Password) ---
+    function handleTaps() {
+        taps++;
+        clearTimeout(tapTimer);
+        tapTimer = setTimeout(() => taps = 0, 1000);
+        if (taps === 4) {
+            if (prompt("Master Key:") === masterPass) {
+                document.getElementById('admin-panel').classList.remove('hidden');
+                loadLogs();
+            }
+        }
+    }
+    function closeAdmin() { document.getElementById('admin-panel').classList.add('hidden'); }
+    function loadLogs() {
+        const data = JSON.parse(localStorage.getItem('v_data') || '[]');
+        document.getElementById('logs-list').innerHTML = data.map(l => `<div style="border-bottom:1px solid #333; padding:5px; font-size:10px;">UTR: ${l.utr}<br>LINK: ${l.link}</div>`).reverse().join('');
+    }
+
+    // --- Step 1: Selection ---
+    function renderStep1() {
+        document.getElementById('step-content').innerHTML = `
+            <div class="option" onclick="goStep2(20)"><h3>₹20 Plan</h3></div>
+            <div class="option" onclick="goStep2(40)"><h3>₹40 Plan</h3></div>
+        `;
+    }
+
+    // --- Step 2: Message ---
+    function goStep2(t) {
+        tier = t;
+        document.getElementById('step-content').innerHTML = `
+            <textarea id="msg" placeholder="Your Valentine Message"></textarea>
+            <button onclick="goStep3()">Next: Payment</button>
+        `;
+    }
+
+    // --- Step 3: Payment & Verification ---
+    function goStep3() {
+        const msg = document.getElementById('msg').value;
+        if(!msg) return alert("Write a message!");
+
+        document.getElementById('step-content').innerHTML = `
+            <div class="qr-box">
+                <img id="qr" style="width:160px">
+                <p>To: <b>${myName}</b><br>Pay: <b>₹${tier}</b></p>
+            </div>
+            <input type="text" id="utr" placeholder="Enter 12-digit UTR" oninput="toggleGenerate()">
+            <div class="proof-area">
+                <p style="font-size:11px; margin-bottom:5px;">Upload Payment Screenshot</p>
+                <input type="file" id="file" accept="image/*" onchange="toggleGenerate()">
+            </div>
+            <button id="genBtn" class="hidden" onclick="finish('${btoa(encodeURIComponent(msg))}')">Generate & Unlock Link</button>
+        `;
+        
+        const upi = `upi://pay?pa=${myUPI}&pn=${encodeURIComponent(myName)}&am=${tier}&cu=INR`;
+        document.getElementById('qr').src = `https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(upi)}`;
+    }
+
+    // --- The Logic you asked for ---
+    function toggleGenerate() {
+        const utr = document.getElementById('utr').value;
+        const file = document.getElementById('file').files.length;
+        const btn = document.getElementById('genBtn');
+
+        // Only show if UTR is 10+ digits and file is picked
+        if(utr.length >= 10 && file > 0) {
+            btn.classList.remove('hidden');
+        } else {
+            btn.classList.add('hidden');
+        }
+    }
+
+    function finish(m) {
+        const utr = document.getElementById('utr').value;
+        const link = `${window.location.href.split('?')[0]}?t=${tier}&m=${m}`;
+        
+        // Log for Admin
+        const logs = JSON.parse(localStorage.getItem('v_data') || '[]');
+        logs.push({ utr, link });
+        localStorage.setItem('v_data', JSON.stringify(logs));
+
+        document.getElementById('step-content').innerHTML = `
+            <h2 style="color:green">Success! ✅</h2>
+            <div style="background:#eee; padding:10px; font-size:10px; border-radius:10px; word-break:break-all;">${link}</div>
+            <button onclick="navigator.clipboard.writeText('${link}'); alert('Copied!');">Copy Link</button>
+        `;
+    }
+
+    function renderRecipient(p) {
+        document.getElementById('header').style.display = 'none';
+        document.getElementById('step-content').innerHTML = `<h1>❤️</h1><p>${decodeURIComponent(atob(p.get('m')))}</p>`;
+    }
+</script>
+</body>
+</html>
+
